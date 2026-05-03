@@ -99,10 +99,10 @@
         <input id="drive" type="range" min="0" max="1" value="0.7" step="0.01">
       </label>
       <label>粒子変位
-        <input id="motion" type="range" min="0" max="120" value="74" step="1">
+        <input id="motion" type="range" min="0" max="120" value="42" step="1">
       </label>
       <label>粗密
-        <input id="density" type="range" min="0" max="1" value="0.55" step="0.01">
+        <input id="density" type="range" min="0" max="1" value="0.45" step="0.01">
       </label>
       <label>ばね表示
         <input id="springs" type="range" min="0" max="1" value="0.72" step="0.01">
@@ -123,6 +123,7 @@
     const edge = 7;
     const p = field(), ux = field(), uy = field();
     const np = field(), nux = field(), nuy = field();
+    const ox = field(), oy = field();
     let tick = 0;
     let runningPulse = 54;
 
@@ -161,7 +162,21 @@
       }
       dampEdges();
       copy(np, p); copy(nux, ux); copy(nuy, uy);
+      updateDisplayMedium();
       tick++;
+    }
+
+    function updateDisplayMedium() {
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          ox[y][x] = clamp(ox[y][x] * 0.95 + ux[y][x] * 4.2, -0.18, 0.18);
+          oy[y][x] = clamp(oy[y][x] * 0.95 + uy[y][x] * 4.2, -0.18, 0.18);
+        }
+      }
+    }
+
+    function clamp(value, lo, hi) {
+      return Math.max(lo, Math.min(hi, value));
     }
 
     function dampEdges() {
@@ -187,49 +202,80 @@
       const motionGain = Number(document.getElementById("motion").value);
       const springGain = Number(document.getElementById("springs").value);
 
+      const medium = [];
+      for (let y = 5; y < H - 5; y += 5) {
+        const row = [];
+        for (let x = 5; x < W - 5; x += 5) {
+          row.push({
+            gx: x,
+            gy: y,
+            x: x * sx + ox[y][x] * motionGain * sx,
+            y: y * sy + oy[y][x] * motionGain * sy,
+            p: p[y][x],
+            ux: ux[y][x],
+            uy: uy[y][x]
+          });
+        }
+        medium.push(row);
+      }
+
       for (let y = 1; y < H - 1; y++) {
         for (let x = 1; x < W - 1; x++) {
-          const q = Math.max(-1, Math.min(1, p[y][x] * densityGain * 2.5));
-          const shade = 18 + Math.round(Math.abs(q) * 75);
+          const q = Math.max(-1, Math.min(1, p[y][x] * densityGain * 1.2));
+          if (Math.abs(q) < 0.01) continue;
+          const shade = 28 + Math.round(Math.abs(q) * 54);
           ctx.fillStyle = q >= 0
-            ? `rgb(${shade + 45},${shade + 42},${shade + 20})`
-            : `rgb(${shade + 18},${shade + 46},${shade + 44})`;
-          ctx.fillRect(x * sx, y * sy, sx * 1.25, sy * 1.25);
+            ? `rgba(${shade + 42},${shade + 35},${shade + 12},0.22)`
+            : `rgba(${shade + 14},${shade + 42},${shade + 40},0.20)`;
+          ctx.fillRect(x * sx, y * sy, sx * 1.1, sy * 1.1);
         }
       }
 
-      for (let y = 2; y < H - 2; y++) {
-        for (let x = 2; x < W - 2; x++) {
+      for (let y = 2; y < H - 2; y += 2) {
+        for (let x = 2; x < W - 2; x += 2) {
           const q = Math.abs(p[y][x]);
-          if (q < 0.035) continue;
+          if (q < 0.055) continue;
           ctx.beginPath();
           ctx.arc(x * sx, y * sy, 2 + Math.min(11, q * 10), 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(228, 179, 99, ${Math.min(0.7, q * 0.75)})`;
+          ctx.strokeStyle = `rgba(228, 179, 99, ${Math.min(0.42, q * 0.55)})`;
           ctx.stroke();
         }
       }
 
-      ctx.lineWidth = 1;
-      for (let y = 5; y < H - 5; y += 5) {
+      function spring(a, b, rest, axisWeight) {
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        const strain = Math.max(-1, Math.min(1, (length - rest) / rest * 7));
+        const compression = Math.max(0, -strain);
+        const stretch = Math.max(0, strain);
+        ctx.lineWidth = 1 + springGain * (compression * 4.5 + stretch * 1.5);
+        ctx.strokeStyle = compression > stretch
+          ? `rgba(242, 240, 233, ${0.22 + compression * 0.65 * axisWeight})`
+          : `rgba(142, 212, 189, ${0.18 + stretch * 0.55 * axisWeight})`;
         ctx.beginPath();
-        for (let x = 5; x < W - 5; x += 5) {
-          const px = x * sx + ux[y][x] * motionGain * sx;
-          const py = y * sy + uy[y][x] * motionGain * sy;
-          if (x === 5) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.strokeStyle = `rgba(142, 212, 189, ${0.15 + springGain * 0.55})`;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
 
-      for (let y = 5; y < H - 5; y += 5) {
-        for (let x = 5; x < W - 5; x += 5) {
-          const px = x * sx + ux[y][x] * motionGain * sx;
-          const py = y * sy + uy[y][x] * motionGain * sy;
-          const mag = Math.hypot(ux[y][x], uy[y][x]);
+      for (let row = 0; row < medium.length; row++) {
+        for (let col = 0; col < medium[row].length; col++) {
+          const point = medium[row][col];
+          if (col < medium[row].length - 1) {
+            spring(point, medium[row][col + 1], 5 * sx, 1);
+          }
+          if (row < medium.length - 1) {
+            spring(point, medium[row + 1][col], 5 * sy, 0.72);
+          }
+        }
+      }
+
+      for (const row of medium) {
+        for (const point of row) {
+          const mag = Math.hypot(point.ux, point.uy);
+          const compression = Math.max(0, point.p);
           ctx.beginPath();
-          ctx.arc(px, py, 1.9 + Math.min(4, mag * 130), 0, Math.PI * 2);
-          ctx.fillStyle = "#f2f0e9";
+          ctx.arc(point.x, point.y, 1.8 + Math.min(5, mag * 150) + compression * 1.2, 0, Math.PI * 2);
+          ctx.fillStyle = compression > 0.08 ? "#f2f0e9" : "#cbd9d1";
           ctx.fill();
         }
       }
@@ -246,7 +292,7 @@
 
     document.getElementById("pulse").addEventListener("click", () => runningPulse = 36);
     document.getElementById("reset").addEventListener("click", () => {
-      [p, ux, uy, np, nux, nuy].forEach(clearField);
+      [p, ux, uy, np, nux, nuy, ox, oy].forEach(clearField);
       tick = 0;
     });
     frame();
