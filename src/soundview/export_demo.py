@@ -117,7 +117,7 @@ def _html() -> str:
         <input id="drive" type="range" min="0" max="1" value="0.7" step="0.01">
       </label>
       <label>粒子変位
-        <input id="motion" type="range" min="0" max="80" value="34" step="1">
+        <input id="motion" type="range" min="0" max="120" value="74" step="1">
       </label>
       <label>粗密
         <input id="density" type="range" min="0" max="1" value="0.55" step="0.01">
@@ -142,7 +142,7 @@ def _html() -> str:
     const p = field(), ux = field(), uy = field();
     const np = field(), nux = field(), nuy = field();
     let tick = 0;
-    let runningPulse = 0;
+    let runningPulse = 54;
 
     function field() {
       return Array.from({ length: H }, () => new Float32Array(W));
@@ -168,14 +168,14 @@ def _html() -> str:
           np[y][x] = p[y][x] - dt * bulk * (dudx + dudy);
         }
       }
-      const cx = Math.floor(W * 0.31), cy = Math.floor(H * 0.5);
+      const cx = Math.floor(W * 0.31), cy = Math.floor(H * 0.5) + 1;
       const drive = Number(document.getElementById("drive").value);
       if (runningPulse > 0) {
         const z = (36 - runningPulse) / 10;
-        np[cy][cx] += drive * Math.exp(-z * z);
+        np[cy][cx] += drive * 1.35 * Math.exp(-z * z);
         runningPulse--;
       } else {
-        np[cy][cx] += Math.sin(tick * 0.055) * drive * 0.035;
+        np[cy][cx] += Math.sin(tick * 0.055) * drive * 0.12;
       }
       dampEdges();
       copy(np, p); copy(nux, ux); copy(nuy, uy);
@@ -205,14 +205,25 @@ def _html() -> str:
       const motionGain = Number(document.getElementById("motion").value);
       const springGain = Number(document.getElementById("springs").value);
 
-      for (let y = 1; y < H - 1; y += 2) {
-        for (let x = 1; x < W - 1; x += 2) {
-          const q = Math.max(-1, Math.min(1, p[y][x] * densityGain));
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const q = Math.max(-1, Math.min(1, p[y][x] * densityGain * 2.5));
           const shade = 18 + Math.round(Math.abs(q) * 75);
           ctx.fillStyle = q >= 0
             ? `rgb(${shade + 45},${shade + 42},${shade + 20})`
             : `rgb(${shade + 18},${shade + 46},${shade + 44})`;
-          ctx.fillRect(x * sx, y * sy, sx * 2.2, sy * 2.2);
+          ctx.fillRect(x * sx, y * sy, sx * 1.25, sy * 1.25);
+        }
+      }
+
+      for (let y = 2; y < H - 2; y++) {
+        for (let x = 2; x < W - 2; x++) {
+          const q = Math.abs(p[y][x]);
+          if (q < 0.035) continue;
+          ctx.beginPath();
+          ctx.arc(x * sx, y * sy, 2 + Math.min(11, q * 10), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(228, 179, 99, ${Math.min(0.7, q * 0.75)})`;
+          ctx.stroke();
         }
       }
 
