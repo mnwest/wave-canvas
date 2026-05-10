@@ -1,10 +1,21 @@
+# Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+*.pyo
 .pytest_cache/
 .mypy_cache/
 dist/
 build/
 *.egg-info/
+
+# サーバーログ
 *.log
-result*.png
+
+# Claude セッション
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
